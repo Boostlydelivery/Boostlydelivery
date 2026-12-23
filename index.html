@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>نظام إدارة وتتبع عمال التوصيل الاحترافي (سحابي)</title>
+    <!-- PWA Manifest & Icons -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="إدارة التوصيل">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -148,7 +156,6 @@
             </div>
 
             <div class="flex items-center gap-2.5 flex-wrap">
-                <!-- مؤشر الاتصال والسائقين المتصلين -->
                 <div class="flex items-center gap-2 flex-wrap" id="topConnectionAndDriversWidget">
                     <div id="connectionStatus" class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
@@ -159,7 +166,6 @@
                     <i class="fa-solid fa-wallet"></i> أرباحي: <span id="headerEarningsVal">0 درهم</span>
                 </div>
 
-                <!-- منتقي التاريخ مع أزرار سريعة -->
                 <div class="flex items-center bg-slate-800 px-2 py-1 rounded-xl border border-slate-700 gap-1 flex-wrap">
                     <button type="button" onclick="shiftGlobalDate(-1)" title="اليوم السابق" class="px-2 py-0.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 hover:text-white transition">أمس</button>
                     <button type="button" onclick="setGlobalDateToToday()" title="العودة لليوم" class="px-2 py-0.5 rounded-lg text-xs font-bold bg-teal-600/30 text-teal-300 hover:bg-teal-600 hover:text-white transition">اليوم</button>
@@ -310,7 +316,6 @@
                                 </div>
                             </div>
 
-                            <!-- شريط تصفية سريع لحالات الطلبيات للمدير -->
                             <div id="adminStatusFilterBar" class="flex items-center gap-1.5 flex-wrap pt-1">
                                 <button type="button" onclick="setAdminStatusFilter('all')" data-status="all" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white transition">الكل</button>
                                 <button type="button" onclick="setAdminStatusFilter('قيد الانتظار')" data-status="قيد الانتظار" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">قيد الانتظار</button>
@@ -438,7 +443,6 @@
                             <h3 class="font-bold text-lg text-slate-900">طلبياتي المخصصة لتاريخ: <span id="driverDisplayDate" class="text-teal-600"></span></h3>
                         </div>
 
-                        <!-- شريط تصفية سريع للسائق -->
                         <div id="driverStatusFilterBar" class="flex items-center gap-1.5 flex-wrap">
                             <button type="button" onclick="setDriverStatusFilter('all')" data-status="all" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white transition">الكل</button>
                             <button type="button" onclick="setDriverStatusFilter('قيد الانتظار')" data-status="قيد الانتظار" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">قيد الانتظار</button>
@@ -557,7 +561,15 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
-        // نظام الإشعارات المنبثقة (Toast)
+        // تسجيل Service Worker لتفعيل تثبيت التطبيق (PWA)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch((err) => {
+                    console.warn('ServiceWorker registration failed:', err);
+                });
+            });
+        }
+
         function showToast(message, type = 'success') {
             const container = document.getElementById('toastContainer');
             if (!container) return;
@@ -583,10 +595,9 @@
                 toast.style.opacity = '0';
                 toast.style.transform = 'translateY(-10px)';
                 setTimeout(() => toast.remove(), 260);
-            }, 3200);
+            }, 3500);
         }
 
-        // نافذة تأكيد مخصصة بديلة لـ confirm()
         let pendingConfirmCallback = null;
         function openConfirmModal(message, onConfirm, title = 'تأكيد الحذف') {
             document.getElementById('confirmModalTitle').innerText = title;
@@ -606,7 +617,6 @@
             if (typeof cb === 'function') cb();
         });
 
-        // شارة لون حالة الطلبية
         function getStatusBadgeHtml(status) {
             const map = {
                 'تم التوصيل':  'bg-emerald-100 text-emerald-800 border border-emerald-200',
@@ -624,7 +634,6 @@
             return status === 'ملغاة' || status === 'طلبية خاطئة' || status === 'استبدال';
         }
 
-        // فحص رابط التتبع للزبون
         (function() {
             const urlParams = new URLSearchParams(window.location.search);
             const trackOrderId = urlParams.get('track');
@@ -1056,30 +1065,48 @@
 
         function addDriver(e) {
             e.preventDefault();
-            const name = document.getElementById('newDriverName').value;
-            const phone = document.getElementById('newDriverPhone').value;
-            const pin = document.getElementById('newDriverPin').value;
-            db.ref('drivers').push().set({ name, phone, pin }, (error) => {
-                if (!error) {
+            const name = document.getElementById('newDriverName').value.trim();
+            const phone = document.getElementById('newDriverPhone').value.trim();
+            const pin = document.getElementById('newDriverPin').value.trim();
+
+            if (!name || !phone || !pin) {
+                showToast('يرجى تعبئة جميع بيانات السائق', 'warning');
+                return;
+            }
+
+            db.ref('drivers').push().set({ name, phone, pin })
+                .then(() => {
                     document.getElementById('newDriverName').value = '';
                     document.getElementById('newDriverPhone').value = '';
                     document.getElementById('newDriverPin').value = '';
                     showToast('تمت إضافة عامل التوصيل سحابياً بنجاح', 'success');
-                }
-            });
+                })
+                .catch((error) => {
+                    console.error('Firebase addDriver error:', error);
+                    showToast(`فشلت إضافة السائق: ${error.code || error.message}`, 'error');
+                });
         }
 
         function addZone(e) {
             e.preventDefault();
-            const name = document.getElementById('zoneName').value;
+            const name = document.getElementById('zoneName').value.trim();
             const price = parseFloat(document.getElementById('zonePrice').value);
-            db.ref('zones').push().set({ name, price }, (error) => {
-                if (!error) {
+
+            if (!name || Number.isNaN(price)) {
+                showToast('يرجى إدخال اسم المنطقة وسعر صحيح', 'warning');
+                return;
+            }
+
+            db.ref('zones').push().set({ name, price })
+                .then(() => {
                     document.getElementById('zoneName').value = '';
                     document.getElementById('zonePrice').value = '20';
                     showToast('تمت إضافة منطقة التوصيل سحابياً بنجاح', 'success');
-                }
-            });
+                })
+                .catch((error) => {
+                    console.error('Firebase addZone error:', error);
+                    showToast(`فشلت إضافة المنطقة: ${error.code || error.message}`, 'error');
+                });
         }
 
         function populateAdminDropdowns() {
@@ -1161,13 +1188,16 @@
                 createdAt: new Date().toLocaleDateString('ar-MA')
             };
 
-            db.ref('orders').push().set(newOrder, (error) => {
-                if (!error) {
+            db.ref('orders').push().set(newOrder)
+                .then(() => {
                     document.getElementById('orderForm').reset();
                     togglePriceField();
                     showToast(`تم إرسال الطلبية بنجاح (#${orderNumber})`, 'success');
-                }
-            });
+                })
+                .catch((error) => {
+                    console.error('Firebase addNewOrder error:', error);
+                    showToast(`فشل إرسال الطلبية: ${error.code || error.message}`, 'error');
+                });
         }
 
         function switchAdminTab(tab) {
@@ -1251,7 +1281,6 @@
                     totalGrossCompanyMoney += o.price;
                 }
 
-                // تطبيق فلتر الحالة للجدول
                 if (adminStatusFilter === 'returns') {
                     if (!isReturnStatus(o.status)) return;
                 } else if (adminStatusFilter !== 'all') {
@@ -1440,7 +1469,6 @@
                             }
                         }
 
-                        // تطبيق فلتر الحالة للسائق
                         if (driverStatusFilter === 'returns') {
                             if (!isReturnStatus(o.status)) return;
                         } else if (driverStatusFilter !== 'all') {
@@ -1708,21 +1736,24 @@
                 });
             }
 
-            db.ref(`orders/${orderId}`).update(updates, (error) => {
-                if (!error) {
+            db.ref(`orders/${orderId}`).update(updates)
+                .then(() => {
                     closeStatusModal();
                     showToast('تم تحديث حالة الطلبية سحابياً بنجاح', 'success');
-                }
-            });
+                })
+                .catch((error) => {
+                    console.error('Firebase saveOrderStatus error:', error);
+                    showToast(`فشل تحديث الحالة: ${error.code || error.message}`, 'error');
+                });
         }
 
         function removeReturnItem(returnId) {
             openConfirmModal(
                 'هل أنت متأكد من استلام هذه الطلبية وإزالتها من الأرشيف لإعادتها للشركة؟ (ستختفي تلقائياً من قائمة السائق أيضاً)',
                 () => {
-                    db.ref(`returns/${returnId}`).remove(() => {
-                        showToast('تم تأكيد استلام المرتجع وإعادته للشركة', 'success');
-                    });
+                    db.ref(`returns/${returnId}`).remove()
+                        .then(() => showToast('تم تأكيد استلام المرتجع وإعادته للشركة', 'success'))
+                        .catch((err) => showToast(`خطأ: ${err.code || err.message}`, 'error'));
                 },
                 'تأكيد استلام المرتجع'
             );
@@ -1731,37 +1762,37 @@
         function toggleFinancialStatus(orderId) {
             const currentStatus = appData.orders[orderId].financialStatus;
             const newStatus = currentStatus === 'تم الدفع' ? 'غير مدفوعة' : 'تم الدفع';
-            db.ref(`orders/${orderId}`).update({ financialStatus: newStatus }, (error) => {
-                if (!error) {
+            db.ref(`orders/${orderId}`).update({ financialStatus: newStatus })
+                .then(() => {
                     showToast(`تم تغيير الحالة المالية إلى: ${newStatus}`, 'info');
                     if (currentUser && currentUser.role === 'admin') {
                         renderFinancialSummary();
                     }
-                }
-            });
+                })
+                .catch((err) => showToast(`خطأ: ${err.code || err.message}`, 'error'));
         }
 
         function deleteOrder(orderId) {
             openConfirmModal('هل أنت متأكد من حذف هذه الطلبية نهائياً؟', () => {
-                db.ref(`orders/${orderId}`).remove(() => {
-                    showToast('تم حذف الطلبية بنجاح', 'success');
-                });
+                db.ref(`orders/${orderId}`).remove()
+                    .then(() => showToast('تم حذف الطلبية بنجاح', 'success'))
+                    .catch((err) => showToast(`خطأ: ${err.code || err.message}`, 'error'));
             });
         }
 
         function deleteDriver(driverId) {
             openConfirmModal('هل أنت متأكد من حذف حساب السائق؟', () => {
-                db.ref(`drivers/${driverId}`).remove(() => {
-                    showToast('تم حذف حساب السائق', 'success');
-                });
+                db.ref(`drivers/${driverId}`).remove()
+                    .then(() => showToast('تم حذف حساب السائق', 'success'))
+                    .catch((err) => showToast(`خطأ: ${err.code || err.message}`, 'error'));
             });
         }
 
         function deleteZone(zoneId) {
             openConfirmModal('هل أنت متأكد من حذف هذه المنطقة؟', () => {
-                db.ref(`zones/${zoneId}`).remove(() => {
-                    showToast('تم حذف المنطقة', 'success');
-                });
+                db.ref(`zones/${zoneId}`).remove()
+                    .then(() => showToast('تم حذف المنطقة', 'success'))
+                    .catch((err) => showToast(`خطأ: ${err.code || err.message}`, 'error'));
             });
         }
 
