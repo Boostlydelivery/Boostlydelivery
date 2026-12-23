@@ -14,11 +14,42 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
         body { font-family: 'Cairo', sans-serif; }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .toast-enter { animation: toastSlideIn 0.25s ease-out forwards; }
     </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen">
+<body class="bg-slate-100 text-slate-800 min-h-screen selection:bg-teal-600 selection:text-white">
 
-    <!-- شاشة تتبع الزبون العامة (تفتح مباشرة وبشكل مستقل تماماً ودون طلب تسجيل دخول) -->
+    <!-- حاوية الإشعارات المنبثقة (Toast) -->
+    <div id="toastContainer" class="fixed top-4 left-4 right-4 sm:left-6 sm:right-auto z-[100] flex flex-col gap-2.5 max-w-sm pointer-events-none"></div>
+
+    <!-- نافذة التأكيد المخصصة -->
+    <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[90] p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-5 border-t-4 border-rose-600">
+            <div class="flex items-start gap-3.5">
+                <div class="bg-rose-50 text-rose-600 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-lg">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <div>
+                    <h3 id="confirmModalTitle" class="font-bold text-base text-slate-900">تأكيد الإجراء</h3>
+                    <p id="confirmModalMessage" class="text-xs text-slate-600 mt-1 leading-relaxed">هل أنت متأكد من تنفيذ هذا الإجراء؟</p>
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+                <button id="confirmModalOkBtn" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition shadow">
+                    تأكيد المتابعة
+                </button>
+                <button onclick="closeConfirmModal()" class="px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition">
+                    إلغاء
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- شاشة تتبع الزبون العامة -->
     <div id="customerTrackingScreen" class="hidden fixed inset-0 bg-slate-900 flex items-center justify-center z-50 p-4">
         <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 text-center space-y-4 border-t-4 border-teal-600">
             <div class="bg-teal-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto text-teal-600 text-2xl font-bold shadow-inner">
@@ -28,7 +59,6 @@
             <div id="trackDetails" class="bg-slate-50 p-4 rounded-xl text-right space-y-2 text-sm border">
                 <p class="text-slate-500 text-center">جاري تحميل بيانات الطلبية...</p>
             </div>
-            <button onclick="window.location.href = window.location.pathname.split('?')[0]" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl transition">إغلاق التتبع</button>
         </div>
     </div>
 
@@ -46,7 +76,7 @@
                     <label class="block text-xs font-semibold text-slate-600 mb-1">معرف جهازك (Device ID):</label>
                     <div class="flex gap-2">
                         <input type="text" id="currentDeviceIdDisplay" readonly class="w-full px-3 py-2 border rounded-xl bg-slate-100 text-xs font-mono text-slate-700 select-all">
-                        <button onclick="copyDeviceId()" class="bg-slate-800 text-white px-3 py-2 rounded-xl text-xs font-bold"><i class="fa-solid fa-copy"></i></button>
+                        <button onclick="copyDeviceId()" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition"><i class="fa-solid fa-copy"></i></button>
                     </div>
                 </div>
 
@@ -89,7 +119,7 @@
 
                 <div id="pinCodeDiv">
                     <label class="block text-sm font-semibold text-slate-700 mb-1">رمز الدخول السري (PIN)</label>
-                    <input type="password" id="loginPin" placeholder="أدخل رمز الدخول" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 outline-none transition">
+                    <input type="password" id="loginPin" placeholder="أدخل رمز الدخول" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-teal-500 outline-none transition" onkeypress="handlePinKeyPress(event)">
                 </div>
 
                 <div class="flex items-center gap-2">
@@ -106,8 +136,8 @@
 
     <!-- التطبيق الرئيسي -->
     <div id="appContainer" class="hidden flex flex-col min-h-screen">
-        <!-- الشريط العلوي -->
-        <header class="bg-slate-900 text-white shadow-md px-4 py-3 flex justify-between items-center flex-wrap gap-3">
+        <!-- الشريط العلوي الموحد بلون bg-slate-900 -->
+        <header class="bg-slate-900 text-white shadow-md px-4 py-3 flex justify-between items-center flex-wrap gap-3 sticky top-0 z-30">
             <div class="flex items-center space-x-3 space-x-reverse">
                 <div class="bg-teal-600 p-2 rounded-lg text-white">
                     <i class="fa-solid fa-boxes-packing text-lg"></i>
@@ -117,19 +147,26 @@
                 </div>
             </div>
 
-            <div class="flex items-center gap-3 flex-wrap">
-                <div id="connectionStatus" class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
+            <div class="flex items-center gap-2.5 flex-wrap">
+                <!-- مؤشر الاتصال والسائقين المتصلين -->
+                <div class="flex items-center gap-2 flex-wrap" id="topConnectionAndDriversWidget">
+                    <div id="connectionStatus" class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
+                    </div>
                 </div>
 
                 <div id="driverEarningsHeaderWidget" class="hidden items-center bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer shadow transition gap-2" onclick="openDriverEarningsModal()">
                     <i class="fa-solid fa-wallet"></i> أرباحي: <span id="headerEarningsVal">0 درهم</span>
                 </div>
 
-                <div class="flex items-center bg-slate-800 px-2 py-1 rounded-xl border border-slate-700">
-                    <label class="text-xs text-slate-400 ml-1">التاريخ:</label>
-                    <input type="date" id="globalDateFilter" onchange="changeGlobalDate()" class="bg-slate-900 text-white text-xs px-2 py-0.5 rounded outline-none border border-slate-700">
+                <!-- منتقي التاريخ مع أزرار سريعة -->
+                <div class="flex items-center bg-slate-800 px-2 py-1 rounded-xl border border-slate-700 gap-1 flex-wrap">
+                    <button type="button" onclick="shiftGlobalDate(-1)" title="اليوم السابق" class="px-2 py-0.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 hover:text-white transition">أمس</button>
+                    <button type="button" onclick="setGlobalDateToToday()" title="العودة لليوم" class="px-2 py-0.5 rounded-lg text-xs font-bold bg-teal-600/30 text-teal-300 hover:bg-teal-600 hover:text-white transition">اليوم</button>
+                    <button type="button" onclick="shiftGlobalDate(1)" title="اليوم التالي" class="px-2 py-0.5 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 hover:text-white transition">غداً</button>
+                    <input type="date" id="globalDateFilter" onchange="changeGlobalDate()" class="bg-slate-900 text-white text-xs px-2 py-0.5 rounded-lg outline-none border border-slate-700">
                 </div>
+
                 <button onclick="logout()" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1">
                     <i class="fa-solid fa-right-from-bracket"></i> خروج
                 </button>
@@ -160,28 +197,28 @@
             <!-- لوحة المدير -->
             <div id="adminPanel" class="hidden space-y-6">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between hover:border-blue-300 transition">
                         <div>
                             <p class="text-xs text-slate-500 font-semibold">طلبيات التاريخ المحدد</p>
                             <h3 id="statTotalOrders" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
                         </div>
                         <div class="bg-blue-50 text-blue-600 p-3 rounded-xl"><i class="fa-solid fa-clipboard-list text-xl"></i></div>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between hover:border-emerald-300 transition">
                         <div>
                             <p class="text-xs text-slate-500 font-semibold">الطلبيات المنجزة اليوم</p>
                             <h3 id="statDeliveredOrders" class="text-2xl font-bold text-emerald-600 mt-1">0</h3>
                         </div>
                         <div class="bg-emerald-50 text-emerald-600 p-3 rounded-xl"><i class="fa-solid fa-check-circle text-xl"></i></div>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between hover:border-indigo-300 transition">
                         <div>
-                            <p class="text-xs text-slate-500 font-semibold">صافي تحصيل الشركة اليوم (بدون العمولة)</p>
+                            <p class="text-xs text-slate-500 font-semibold">صافي تحصيل الشركة اليوم</p>
                             <h3 id="statTotalMoney" class="text-2xl font-bold text-indigo-600 mt-1">0 درهم</h3>
                         </div>
                         <div class="bg-indigo-50 text-indigo-600 p-3 rounded-xl"><i class="fa-solid fa-wallet text-xl"></i></div>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between hover:border-rose-300 transition">
                         <div>
                             <p class="text-xs text-slate-500 font-semibold">المرتجعات للتجميع للشركة</p>
                             <h3 id="statReturnsCount" class="text-2xl font-bold text-rose-600 mt-1">0</h3>
@@ -262,15 +299,27 @@
                     </div>
 
                     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div class="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-4">
-                            <h3 class="font-bold text-lg text-slate-900">طلبيات تاريخ: <span id="displaySelectedDateText" class="text-teal-600"></span></h3>
-                            <div class="flex items-center gap-3">
-                                <select id="adminFilterDriver" onchange="renderAdminLists()" class="px-3 py-1.5 border rounded-xl text-sm outline-none bg-slate-50 font-semibold">
-                                    <option value="all">جميع السائقين</option>
-                                </select>
-                                <input type="text" id="adminSearch" placeholder="بحث بالزبون أو الهاتف..." onkeyup="filterAdminOrders()" class="px-3 py-1.5 border rounded-xl text-sm outline-none">
+                        <div class="p-4 border-b border-slate-200 space-y-3">
+                            <div class="flex flex-wrap justify-between items-center gap-3">
+                                <h3 class="font-bold text-lg text-slate-900">طلبيات تاريخ: <span id="displaySelectedDateText" class="text-teal-600"></span></h3>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <select id="adminFilterDriver" onchange="renderAdminLists()" class="px-3 py-1.5 border rounded-xl text-sm outline-none bg-slate-50 font-semibold">
+                                        <option value="all">جميع السائقين</option>
+                                    </select>
+                                    <input type="text" id="adminSearch" placeholder="بحث بالزبون أو الهاتف..." onkeyup="filterAdminOrders()" class="px-3 py-1.5 border rounded-xl text-sm outline-none">
+                                </div>
+                            </div>
+
+                            <!-- شريط تصفية سريع لحالات الطلبيات للمدير -->
+                            <div id="adminStatusFilterBar" class="flex items-center gap-1.5 flex-wrap pt-1">
+                                <button type="button" onclick="setAdminStatusFilter('all')" data-status="all" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white transition">الكل</button>
+                                <button type="button" onclick="setAdminStatusFilter('قيد الانتظار')" data-status="قيد الانتظار" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">قيد الانتظار</button>
+                                <button type="button" onclick="setAdminStatusFilter('تم التوصيل')" data-status="تم التوصيل" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">تم التوصيل</button>
+                                <button type="button" onclick="setAdminStatusFilter('مؤجلة')" data-status="مؤجلة" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">مؤجلة</button>
+                                <button type="button" onclick="setAdminStatusFilter('returns')" data-status="returns" class="admin-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">ملغاة / استبدال / خاطئة</button>
                             </div>
                         </div>
+
                         <div class="overflow-x-auto">
                             <table class="w-full text-right border-collapse">
                                 <thead class="bg-slate-50 text-slate-600 text-xs font-bold uppercase">
@@ -384,8 +433,19 @@
                 </div>
 
                 <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div class="p-4 border-b border-slate-200 flex justify-between items-center">
-                        <h3 class="font-bold text-lg text-slate-900">طلبياتي المخصصة لتاريخ: <span id="driverDisplayDate" class="text-teal-600"></span></h3>
+                    <div class="p-4 border-b border-slate-200 space-y-3">
+                        <div class="flex justify-between items-center flex-wrap gap-2">
+                            <h3 class="font-bold text-lg text-slate-900">طلبياتي المخصصة لتاريخ: <span id="driverDisplayDate" class="text-teal-600"></span></h3>
+                        </div>
+
+                        <!-- شريط تصفية سريع للسائق -->
+                        <div id="driverStatusFilterBar" class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" onclick="setDriverStatusFilter('all')" data-status="all" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white transition">الكل</button>
+                            <button type="button" onclick="setDriverStatusFilter('قيد الانتظار')" data-status="قيد الانتظار" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">قيد الانتظار</button>
+                            <button type="button" onclick="setDriverStatusFilter('تم التوصيل')" data-status="تم التوصيل" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">تم التوصيل</button>
+                            <button type="button" onclick="setDriverStatusFilter('مؤجلة')" data-status="مؤجلة" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">مؤجلة</button>
+                            <button type="button" onclick="setDriverStatusFilter('returns')" data-status="returns" class="driver-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">ملغاة / استبدال</button>
+                        </div>
                     </div>
                     <div id="driverOrdersList" class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4"></div>
                 </div>
@@ -489,7 +549,7 @@
         </div>
     </div>
 
-    <!-- JavaScript المحدث والمتصل بـ Firebase -->
+    <!-- JavaScript المحدث والمتصل بـ Firebase والمزامنة السحابية -->
     <script>
         const firebaseConfig = {
             databaseURL: "https://boostlydelivery-6174f-default-rtdb.firebaseio.com/"
@@ -497,7 +557,74 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
-        // فحص رابط التتبع للزبون مباشرة قبل أي شيء آخر
+        // نظام الإشعارات المنبثقة (Toast)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+
+            const styles = {
+                success: { bg: 'bg-slate-900 text-white border-r-4 border-emerald-400', icon: 'fa-circle-check text-emerald-400' },
+                warning: { bg: 'bg-slate-900 text-white border-r-4 border-amber-400', icon: 'fa-triangle-exclamation text-amber-400' },
+                error:   { bg: 'bg-slate-900 text-white border-r-4 border-rose-500',   icon: 'fa-circle-xmark text-rose-500' },
+                info:    { bg: 'bg-slate-900 text-white border-r-4 border-indigo-400',  icon: 'fa-circle-info text-indigo-400' }
+            };
+            const st = styles[type] || styles.success;
+
+            const toast = document.createElement('div');
+            toast.className = `toast-enter pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl text-xs font-bold ${st.bg}`;
+            toast.innerHTML = `
+                <i class="fa-solid ${st.icon} text-base shrink-0"></i>
+                <span class="flex-1 leading-relaxed">${message}</span>
+            `;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-10px)';
+                setTimeout(() => toast.remove(), 260);
+            }, 3200);
+        }
+
+        // نافذة تأكيد مخصصة بديلة لـ confirm()
+        let pendingConfirmCallback = null;
+        function openConfirmModal(message, onConfirm, title = 'تأكيد الحذف') {
+            document.getElementById('confirmModalTitle').innerText = title;
+            document.getElementById('confirmModalMessage').innerText = message;
+            pendingConfirmCallback = onConfirm;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            pendingConfirmCallback = null;
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        document.getElementById('confirmModalOkBtn').addEventListener('click', () => {
+            const cb = pendingConfirmCallback;
+            closeConfirmModal();
+            if (typeof cb === 'function') cb();
+        });
+
+        // شارة لون حالة الطلبية
+        function getStatusBadgeHtml(status) {
+            const map = {
+                'تم التوصيل':  'bg-emerald-100 text-emerald-800 border border-emerald-200',
+                'قيد الانتظار': 'bg-amber-100 text-amber-800 border border-amber-200',
+                'مؤجلة':        'bg-orange-100 text-orange-800 border border-orange-200',
+                'ملغاة':        'bg-rose-100 text-rose-800 border border-rose-200',
+                'طلبية خاطئة': 'bg-rose-100 text-rose-800 border border-rose-200',
+                'استبدال':      'bg-purple-100 text-purple-800 border border-purple-200'
+            };
+            const cls = map[status] || 'bg-slate-100 text-slate-700 border border-slate-200';
+            return `<span class="px-2.5 py-1 rounded-full text-xs font-bold inline-block ${cls}">${status}</span>`;
+        }
+
+        function isReturnStatus(status) {
+            return status === 'ملغاة' || status === 'طلبية خاطئة' || status === 'استبدال';
+        }
+
+        // فحص رابط التتبع للزبون
         (function() {
             const urlParams = new URLSearchParams(window.location.search);
             const trackOrderId = urlParams.get('track');
@@ -515,13 +642,34 @@
                         });
 
                         if (foundOrder) {
-                            detailsDiv.innerHTML = `
-                                <p><strong>رقم الطلب:</strong> <span class="font-mono text-indigo-600 font-bold">#${foundOrder.orderNumber}</span></p>
-                                <p><strong>اسم الزبون:</strong> ${foundOrder.customerName}</p>
-                                <p><strong>العنوان:</strong> ${foundOrder.address}</p>
-                                <p><strong>حالة الطلب:</strong> <span class="text-teal-600 font-bold">${foundOrder.status}</span></p>
-                                <p><strong>تاريخ الطلب:</strong> ${foundOrder.orderDate}</p>
-                            `;
+                            db.ref('drivers/' + foundOrder.driverId).once('value', (driverSnap) => {
+                                const driver = driverSnap.val() || { name: 'غير مسند', phone: '' };
+                                const driverPhoneClean = driver.phone ? formatWhatsAppNumber(driver.phone) : '';
+                                const currentStatusText = foundOrder.status === 'قيد الانتظار' ? 'طلبيتكم عند عامل التوصيل' : foundOrder.status;
+                                
+                                let priceDisplayInfo = '';
+                                if (foundOrder.paymentMethod === 'Online') {
+                                    priceDisplayInfo = '<span class="text-blue-600 font-bold">تم الدفع مسبقا</span>';
+                                } else {
+                                    priceDisplayInfo = `<span class="text-slate-900 font-bold">${foundOrder.price} درهم</span> (الدفع عند الاستلام)`;
+                                }
+
+                                detailsDiv.innerHTML = `
+                                    <p><strong>رقم الطلب:</strong> <span class="font-mono text-indigo-600 font-bold">#${foundOrder.orderNumber}</span></p>
+                                    <p><strong>اسم الزبون:</strong> ${foundOrder.customerName}</p>
+                                    <p><strong>العنوان:</strong> ${foundOrder.address}</p>
+                                    <p><strong>مبلغ الطلبية:</strong> ${priceDisplayInfo}</p>
+                                    <p><strong>حالة الطلب:</strong> ${getStatusBadgeHtml(currentStatusText)}</p>
+                                    <hr class="my-2 border-slate-200">
+                                    <p><strong>عامل التوصيل:</strong> <span class="text-slate-800 font-semibold">${driver.name}</span></p>
+                                    <div class="flex items-center gap-2 pt-1 flex-wrap">
+                                        <span class="text-xs text-slate-600 font-semibold">التواصل مع السائق:</span>
+                                        <a href="tel:${driver.phone}" class="bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1"><i class="fa-solid fa-phone"></i> اتصال</a>
+                                        ${driverPhoneClean ? `<a href="https://wa.me/${driverPhoneClean}" target="_blank" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1"><i class="fa-brands fa-whatsapp"></i> واتساب</a>` : ''}
+                                    </div>
+                                    <p><strong>تاريخ الطلب:</strong> ${foundOrder.orderDate}</p>
+                                `;
+                            });
                         } else {
                             detailsDiv.innerHTML = `<p class="text-rose-600 font-bold">عذراً، لم يتم العثور على تفاصيل هذه الطلبية برقم التتبع المحدد.</p>`;
                         }
@@ -543,13 +691,13 @@
 
         function copyDeviceId() {
             navigator.clipboard.writeText(deviceId);
-            alert('تم نسخ معرف الجهاز بنجاح!');
+            showToast('تم نسخ معرف الجهاز بنجاح!', 'success');
         }
 
         function verifyActivationKey() {
             const inputKey = document.getElementById('activationKeyInput').value.trim();
             if (!inputKey) {
-                alert('الرجاء إدخال مفتاح التفعيل');
+                showToast('الرجاء إدخال مفتاح التفعيل', 'warning');
                 return;
             }
 
@@ -564,16 +712,16 @@
                         localStorage.setItem('admin_expiry_time', expiryTime);
                         document.getElementById('activationScreen').classList.add('hidden');
                         document.getElementById('loginScreen').classList.remove('hidden');
-                        alert('تم تفعيل النظام بنجاح!');
+                        showToast('تم تفعيل النظام بنجاح!', 'success');
                         return;
                     } else {
-                        alert('عذراً، هذا المفتاح منتهي الصلاحية!');
+                        showToast('عذراً، هذا المفتاح منتهي الصلاحية!', 'error');
                         return;
                     }
                 }
             } catch (e) {}
 
-            alert('مفتاح التفعيل غير صحيح أو غير متوافق مع هذا الجهاز!');
+            showToast('مفتاح التفعيل غير صحيح أو غير متوافق مع هذا الجهاز!', 'error');
         }
 
         function checkSubscriptionExpiryNotice() {
@@ -596,33 +744,48 @@
 
         const connRef = db.ref('.info/connected');
         connRef.on('value', (snap) => {
-            const statusDiv = document.getElementById('connectionStatus');
-            if (statusDiv) {
-                if (snap.val() === true) {
-                    statusDiv.className = "text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1";
-                    statusDiv.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل';
-                } else {
-                    statusDiv.className = "text-xs px-2.5 py-1 rounded-full font-bold bg-amber-500/20 text-amber-400 flex items-center gap-1";
-                    statusDiv.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> غير متصل';
-                }
-            }
+            updateOnlineWidget(snap.val() === true);
         });
 
-        const getTodayString = () => {
-            const d = new Date();
+        function updateOnlineWidget(isConnected) {
+            const container = document.getElementById('topConnectionAndDriversWidget');
+            if (!container) return;
+
+            let connHtml = '';
+            if (isConnected) {
+                connHtml = `<div id="connectionStatus" class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> متصل
+                </div>`;
+            } else {
+                connHtml = `<div id="connectionStatus" class="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-500/20 text-amber-400 flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> غير متصل
+                </div>`;
+            }
+
+            if (currentUser && currentUser.role === 'admin' && appData && appData.activeDrivers) {
+                Object.keys(appData.activeDrivers).forEach(dId => {
+                    const dName = appData.activeDrivers[dId];
+                    connHtml += `<div class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> ${dName}
+                    </div>`;
+                });
+            }
+            container.innerHTML = connHtml;
+        }
+
+        const formatDateToString = (d) => {
             const year = d.getFullYear();
             const month = String(d.getMonth() + 1).padStart(2, '0');
             const day = String(d.getDate()).padStart(2, '0');
             return `${year}-${month}-${day}`;
         };
 
+        const getTodayString = () => formatDateToString(new Date());
+
         const getTomorrowString = () => {
             const d = new Date();
             d.setDate(d.getDate() + 1);
-            const year = d.getFullYear();
-            const month = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
+            return formatDateToString(d);
         };
 
         let selectedGlobalDate = getTodayString();
@@ -630,14 +793,61 @@
         document.getElementById('modalEarnStart').value = selectedGlobalDate;
         document.getElementById('modalEarnEnd').value = selectedGlobalDate;
 
+        function shiftGlobalDate(daysDelta) {
+            const parts = (selectedGlobalDate || getTodayString()).split('-');
+            const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            d.setDate(d.getDate() + daysDelta);
+            selectedGlobalDate = formatDateToString(d);
+            document.getElementById('globalDateFilter').value = selectedGlobalDate;
+            updateUI();
+        }
+
+        function setGlobalDateToToday() {
+            selectedGlobalDate = getTodayString();
+            document.getElementById('globalDateFilter').value = selectedGlobalDate;
+            showToast('تم ضبط التاريخ على اليوم', 'info');
+            updateUI();
+        }
+
+        let adminStatusFilter = 'all';
+        let driverStatusFilter = 'all';
+
+        function applyFilterButtonStyles(selector, activeValue) {
+            document.querySelectorAll(selector).forEach(btn => {
+                const isActive = btn.getAttribute('data-status') === activeValue;
+                btn.className = isActive
+                    ? `${selector.slice(1)} px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-600 text-white shadow transition`
+                    : `${selector.slice(1)} px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition`;
+            });
+        }
+
+        function setAdminStatusFilter(status) {
+            adminStatusFilter = status;
+            applyFilterButtonStyles('.admin-filter-btn', status);
+            renderAdminLists();
+        }
+
+        function setDriverStatusFilter(status) {
+            driverStatusFilter = status;
+            applyFilterButtonStyles('.driver-filter-btn', status);
+            renderDriverPanel();
+        }
+
         let appData = {
             drivers: {},
             zones: {},
             orders: {},
-            returns: {}
+            returns: {},
+            activeDrivers: {}
         };
 
         let currentUser = null;
+
+        function handlePinKeyPress(e) {
+            if (e.key === 'Enter') {
+                handleLogin();
+            }
+        }
 
         window.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
@@ -650,11 +860,13 @@
                     appData.zones = data.zones || {};
                     appData.orders = data.orders || {};
                     appData.returns = data.returns || {};
+                    appData.activeDrivers = data.activeDrivers || {};
                 } else {
-                    appData = { drivers: {}, zones: {}, orders: {}, returns: {} };
+                    appData = { drivers: {}, zones: {}, orders: {}, returns: {}, activeDrivers: {} };
                 }
                 
                 toggleLoginInputs();
+                updateOnlineWidget(true);
                 updateUI();
             });
 
@@ -665,10 +877,11 @@
                     if (currentUser.role === 'admin') {
                         checkAdminActivationOnLoad();
                     } else {
-                        // تحديث بيانات السائق الحالي من قاعدة البيانات لضمان دقة الهاتف
                         if (currentUser.id && appData.drivers && appData.drivers[currentUser.id]) {
                             currentUser.phone = appData.drivers[currentUser.id].phone || '';
                         }
+                        db.ref('activeDrivers/' + currentUser.id).set(currentUser.name);
+                        db.ref('activeDrivers/' + currentUser.id).onDisconnect().remove();
                         initAppSession();
                     }
                 } catch (e) {
@@ -738,21 +951,25 @@
                         document.getElementById('activationScreen').classList.remove('hidden');
                     }
                 } else {
-                    alert('رمز دخول المدير غير صحيح!');
+                    showToast('رمز دخول المدير غير صحيح!', 'error');
                 }
             } else {
                 const driverId = document.getElementById('loginDriverName').value;
                 if (!driverId || !appData.drivers[driverId]) {
-                    alert('الرجاء اختيار عامل توصيل صحيح أو إضافة عمال جدد من لوحة المدير');
+                    showToast('الرجاء اختيار عامل توصيل صحيح أو إضافة عمال جدد من لوحة المدير', 'warning');
                     return;
                 }
                 const driver = appData.drivers[driverId];
                 if (driver.pin === pin) {
                     currentUser = { role: 'driver', id: driverId, name: driver.name, phone: driver.phone || '' };
                     if (rememberMe) localStorage.setItem('delivery_saved_session', JSON.stringify(currentUser));
+                    
+                    db.ref('activeDrivers/' + driverId).set(driver.name);
+                    db.ref('activeDrivers/' + driverId).onDisconnect().remove();
+
                     initAppSession();
                 } else {
-                    alert('رمز الدخول السري (PIN) غير صحيح');
+                    showToast('رمز الدخول السري (PIN) غير صحيح', 'error');
                 }
             }
         }
@@ -776,10 +993,15 @@
                 document.getElementById('driverEarningsHeaderWidget').classList.remove('hidden');
                 document.getElementById('headerTitle').innerText = `السائق: ${currentUser.name}`;
             }
+            updateOnlineWidget(true);
+            showToast(`مرحباً بك، ${currentUser.name}`, 'success');
             updateUI();
         }
 
         function logout() {
+            if (currentUser && currentUser.role === 'driver' && currentUser.id) {
+                db.ref('activeDrivers/' + currentUser.id).remove();
+            }
             localStorage.removeItem('delivery_saved_session');
             currentUser = null;
             document.getElementById('appContainer').classList.add('hidden');
@@ -829,6 +1051,7 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
+            showToast('تم تحميل تقرير اليوم بنجاح', 'success');
         }
 
         function addDriver(e) {
@@ -841,7 +1064,7 @@
                     document.getElementById('newDriverName').value = '';
                     document.getElementById('newDriverPhone').value = '';
                     document.getElementById('newDriverPin').value = '';
-                    alert('تمت إضافة عامل التوصيل سحابياً بنجاح');
+                    showToast('تمت إضافة عامل التوصيل سحابياً بنجاح', 'success');
                 }
             });
         }
@@ -854,7 +1077,7 @@
                 if (!error) {
                     document.getElementById('zoneName').value = '';
                     document.getElementById('zonePrice').value = '20';
-                    alert('تمت إضافة منطقة التوصيل سحابياً بنجاح');
+                    showToast('تمت إضافة منطقة التوصيل سحابياً بنجاح', 'success');
                 }
             });
         }
@@ -878,6 +1101,10 @@
             const finDriverSelect = document.getElementById('finSelectDriver');
             const filterDriverSelect = document.getElementById('adminFilterDriver');
 
+            const prevAssigned = driverSelect ? driverSelect.value : '';
+            const prevFin = finDriverSelect ? finDriverSelect.value : 'all';
+            const prevFilter = filterDriverSelect ? filterDriverSelect.value : 'all';
+
             if (driverSelect) driverSelect.innerHTML = '';
             if (finDriverSelect) finDriverSelect.innerHTML = '<option value="all">جميع العمال (الملخص العام)</option>';
             if (filterDriverSelect) filterDriverSelect.innerHTML = '<option value="all">جميع السائقين</option>';
@@ -893,6 +1120,10 @@
                 if (finDriverSelect) finDriverSelect.innerHTML += `<option value="${dId}">${driver.name}</option>`;
                 if (filterDriverSelect) filterDriverSelect.innerHTML += `<option value="${dId}">${driver.name}</option>`;
             });
+
+            if (driverSelect && prevAssigned && appData.drivers[prevAssigned]) driverSelect.value = prevAssigned;
+            if (finDriverSelect && (prevFin === 'all' || appData.drivers[prevFin])) finDriverSelect.value = prevFin;
+            if (filterDriverSelect && (prevFilter === 'all' || appData.drivers[prevFilter])) filterDriverSelect.value = prevFilter;
         }
 
         function addNewOrder(e) {
@@ -907,7 +1138,7 @@
             const notes = document.getElementById('orderNotes').value;
 
             if (!zoneId || !driverId) {
-                alert('الرجاء التأكد من اختيار المنطقة وعامل التوصيل');
+                showToast('الرجاء التأكد من اختيار المنطقة وعامل التوصيل', 'warning');
                 return;
             }
 
@@ -934,7 +1165,7 @@
                 if (!error) {
                     document.getElementById('orderForm').reset();
                     togglePriceField();
-                    alert('تم إرسال الطلبية سحابياً بنجاح برقم التتبع: ' + orderNumber);
+                    showToast(`تم إرسال الطلبية بنجاح (#${orderNumber})`, 'success');
                 }
             });
         }
@@ -985,7 +1216,7 @@
                 driversList.innerHTML = '';
                 Object.keys(appData.drivers).forEach(dId => {
                     const d = appData.drivers[dId];
-                    driversList.innerHTML += `<div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border"><span class="font-semibold">${d.name} (${d.phone || 'بدون هاتف'} - PIN: ${d.pin})</span><button onclick="deleteDriver('${dId}')" class="text-rose-600 hover:text-rose-800 text-sm"><i class="fa-solid fa-trash"></i></button></div>`;
+                    driversList.innerHTML += `<div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border"><span class="font-semibold text-xs sm:text-sm">${d.name} (${d.phone || 'بدون هاتف'} - PIN: ${d.pin})</span><button onclick="deleteDriver('${dId}')" class="text-rose-600 hover:text-rose-800 p-1.5 rounded-lg hover:bg-rose-50 transition text-sm"><i class="fa-solid fa-trash"></i></button></div>`;
                 });
             }
 
@@ -994,14 +1225,14 @@
                 zonesList.innerHTML = '';
                 Object.keys(appData.zones).forEach(zId => {
                     const z = appData.zones[zId];
-                    zonesList.innerHTML += `<div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border"><span class="font-semibold">${z.name}</span><div class="flex items-center gap-3"><span class="text-teal-600 font-bold">${z.price} درهم للتوصيل</span><button onclick="deleteZone('${zId}')" class="text-rose-600 hover:text-rose-800 text-sm"><i class="fa-solid fa-trash"></i></button></div></div>`;
+                    zonesList.innerHTML += `<div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border"><span class="font-semibold text-xs sm:text-sm">${z.name}</span><div class="flex items-center gap-3"><span class="text-teal-600 font-bold text-xs sm:text-sm">${z.price} درهم للتوصيل</span><button onclick="deleteZone('${zId}')" class="text-rose-600 hover:text-rose-800 p-1.5 rounded-lg hover:bg-rose-50 transition text-sm"><i class="fa-solid fa-trash"></i></button></div></div>`;
                 });
             }
 
             const tbody = document.getElementById('adminOrdersTableBody');
             if (!tbody) return;
             tbody.innerHTML = '';
-            let totalOrders = 0, deliveredCount = 0, totalNetCompanyMoney = 0;
+            let totalOrders = 0, deliveredCount = 0, totalGrossCompanyMoney = 0, renderedRows = 0;
 
             const currentUrlBase = window.location.href.split('?')[0];
 
@@ -1017,24 +1248,32 @@
                 const driver = appData.drivers[o.driverId] || { name: 'غير مسند' };
 
                 if (o.status === 'تم التوصيل' && o.paymentMethod === 'COD') {
-                    totalNetCompanyMoney += (o.price - zone.price);
+                    totalGrossCompanyMoney += o.price;
                 }
 
+                // تطبيق فلتر الحالة للجدول
+                if (adminStatusFilter === 'returns') {
+                    if (!isReturnStatus(o.status)) return;
+                } else if (adminStatusFilter !== 'all') {
+                    if (o.status !== adminStatusFilter) return;
+                }
+
+                renderedRows++;
                 const isPaid = o.financialStatus === 'تم الدفع';
-                const rowBgColor = isPaid ? 'bg-emerald-50/50' : 'bg-white';
+                const rowBgColor = isPaid ? 'bg-emerald-50/40' : 'bg-white';
                 const badgeColor = isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
                 const waPhone = formatWhatsAppNumber(o.phone);
                 const trackLink = `${currentUrlBase}?track=${o.orderNumber}`;
 
                 tbody.innerHTML += `
-                    <tr class="${rowBgColor} border-b hover:bg-slate-50/80 transition">
+                    <tr class="${rowBgColor} border-b hover:bg-slate-50/90 transition">
                         <td class="p-4">
                             <div class="font-mono text-xs text-indigo-600 font-bold">#${o.orderNumber || '---'}</div>
                             <div class="font-bold text-slate-900">${o.customerName}</div>
                             <div class="text-xs text-slate-500 flex gap-2 mt-1 flex-wrap">
                                 <a href="tel:${o.phone}" class="text-teal-600 hover:underline"><i class="fa-solid fa-phone"></i> ${o.phone}</a>
                                 <a href="https://wa.me/${waPhone}" target="_blank" class="text-emerald-600 hover:underline"><i class="fa-brands fa-whatsapp"></i> واتساب</a>
-                                <button onclick="navigator.clipboard.writeText('${trackLink}'); alert('تم نسخ رابط تتبع الزبون بنجاح!');" class="text-indigo-600 hover:underline font-semibold"><i class="fa-solid fa-link"></i> رابط التتبع</button>
+                                <button type="button" onclick="copyTrackLink('${trackLink}')" class="text-indigo-600 hover:underline font-semibold"><i class="fa-solid fa-link"></i> رابط التتبع</button>
                             </div>
                         </td>
                         <td class="p-4">
@@ -1047,26 +1286,36 @@
                             <div class="text-xs text-slate-500">${o.paymentMethod === 'Online' ? 'مدفوع إلكترونياً' : 'الدفع عند الاستلام'}</div>
                         </td>
                         <td class="p-4">
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${o.status}</span>
-                            ${o.postponeDate ? `<div class="text-xs text-amber-600 mt-1">مؤجلة لـ: ${o.postponeDate}</div>` : ''}
+                            ${getStatusBadgeHtml(o.status)}
+                            ${o.postponeDate ? `<div class="text-xs text-orange-600 font-semibold mt-1">مؤجلة لـ: ${o.postponeDate}</div>` : ''}
                         </td>
                         <td class="p-4">
                             <span class="px-3 py-1 rounded-full text-xs font-bold ${badgeColor}">${o.financialStatus}</span>
                             <div class="mt-1">
-                                <button onclick="toggleFinancialStatus('${oId}')" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded font-bold">تبديل</button>
+                                <button type="button" onclick="toggleFinancialStatus('${oId}')" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-2.5 py-1 rounded-lg font-bold transition">تبديل</button>
                             </div>
                         </td>
-                        <td class="p-4 flex items-center gap-2">
-                            <button onclick="deleteOrder('${oId}')" class="text-rose-600 hover:text-rose-800 p-1.5"><i class="fa-solid fa-trash"></i></button>
+                        <td class="p-4">
+                            <button type="button" onclick="deleteOrder('${oId}')" class="text-rose-600 hover:text-rose-800 hover:bg-rose-50 p-2 rounded-xl transition"><i class="fa-solid fa-trash"></i></button>
                         </td>
                     </tr>
                 `;
             });
 
+            if (renderedRows === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-400 text-sm font-semibold">لا توجد طلبيات مطابقة للتصفية الحالية في هذا التاريخ.</td></tr>`;
+            }
+
             document.getElementById('statTotalOrders').innerText = totalOrders;
             document.getElementById('statDeliveredOrders').innerText = deliveredCount;
-            document.getElementById('statTotalMoney').innerText = `${totalNetCompanyMoney} درهم`;
+            document.getElementById('statTotalMoney').innerText = `${totalGrossCompanyMoney} درهم`;
             document.getElementById('statReturnsCount').innerText = Object.keys(appData.returns).length;
+            filterAdminOrders();
+        }
+
+        function copyTrackLink(link) {
+            navigator.clipboard.writeText(link);
+            showToast('تم نسخ رابط تتبع الزبون بنجاح!', 'success');
         }
 
         function renderFinancialSummary() {
@@ -1105,38 +1354,44 @@
             if (!tbody) return;
             tbody.innerHTML = '';
             const returns = appData.returns || {};
+            const keys = Object.keys(returns);
 
-            Object.keys(returns).forEach(rId => {
-                const r = returns[rId];
-                const driver = appData.drivers[r.driverId] || { name: 'غير معروف' };
-                const zone = appData.zones[r.zoneId] || { name: 'منطقة محذوفة' };
+            if (keys.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-400 text-sm font-semibold">لا توجد مرتجعات أو طلبيات مستبدلة حالياً.</td></tr>`;
+            } else {
+                keys.forEach(rId => {
+                    const r = returns[rId];
+                    const driver = appData.drivers[r.driverId] || { name: 'غير معروف' };
+                    const zone = appData.zones[r.zoneId] || { name: 'منطقة محذوفة' };
 
-                tbody.innerHTML += `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="p-3">
-                            <div class="font-mono text-xs text-indigo-600 font-bold">#${r.orderNumber || '---'}</div>
-                            <div class="text-xs text-slate-500">${r.orderDate}</div>
-                        </td>
-                        <td class="p-3">
-                            <div class="font-bold text-slate-900">${r.customerName}</div>
-                            <div class="text-xs text-slate-500">${r.phone}</div>
-                        </td>
-                        <td class="p-3 text-xs text-slate-600">${zone.name} - ${r.address}</td>
-                        <td class="p-3 font-semibold text-slate-700">${driver.name}</td>
-                        <td class="p-3">
-                            <span class="px-2 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800">${r.status}</span>
-                            <div class="text-xs text-slate-500 mt-1">${r.notes}</div>
-                        </td>
-                        <td class="p-3">
-                            <button onclick="removeReturnItem('${rId}')" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition">
-                                <i class="fa-solid fa-check"></i> تم الاستلام وإعادة للشركة
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            });
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="p-3">
+                                <div class="font-mono text-xs text-indigo-600 font-bold">#${r.orderNumber || '---'}</div>
+                                <div class="text-xs text-slate-500">${r.orderDate}</div>
+                            </td>
+                            <td class="p-3">
+                                <div class="font-bold text-slate-900">${r.customerName}</div>
+                                <div class="text-xs text-slate-500">${r.phone}</div>
+                            </td>
+                            <td class="p-3 text-xs text-slate-600">${zone.name} - ${r.address}</td>
+                            <td class="p-3 font-semibold text-slate-700">${driver.name}</td>
+                            <td class="p-3">
+                                ${getStatusBadgeHtml(r.status)}
+                                <div class="text-xs text-slate-500 mt-1">${r.notes}</div>
+                            </td>
+                            <td class="p-3">
+                                <button type="button" onclick="removeReturnItem('${rId}')" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition shadow-sm">
+                                    <i class="fa-solid fa-check"></i> تم الاستلام وإعادة للشركة
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+
             const retCount = document.getElementById('statReturnsCount');
-            if (retCount) retCount.innerText = Object.keys(returns).length;
+            if (retCount) retCount.innerText = keys.length;
         }
 
         function renderDriverPanel() {
@@ -1146,7 +1401,7 @@
             if (!container) return;
             container.innerHTML = '';
 
-            let totalDriverOrders = 0, doneCount = 0, canceledCount = 0, moneyToDeliver = 0;
+            let totalDriverOrders = 0, doneCount = 0, canceledCount = 0, moneyToDeliver = 0, renderedCards = 0;
             let todayEarnings = 0;
             const todayStr = getTodayString();
 
@@ -1167,7 +1422,6 @@
                 if (o.driverId === currentUser.id) {
                     const zone = appData.zones[o.zoneId] || { name: 'منطقة محذوفة', price: 0 };
                     
-                    // حساب أرباح السائق (عمولة التوصيل) لأي طلبية تم توصيلها بنجاح بغض النظر عن طريقة الدفع (COD أو Online)
                     if (o.status === 'تم التوصيل') {
                         const deliveryFee = zone.price;
                         if (o.orderDate === todayStr) todayEarnings += deliveryFee;
@@ -1179,23 +1433,31 @@
                             doneCount++;
                             if (o.financialStatus !== 'تم الدفع') {
                                 if (o.paymentMethod === 'COD') {
-                                    // إذا كان الدفع عند الاستلام، المبلغ المطلوب تسليمه للإدارة هو (ثمن الطلبية - عمولة التوصيل)
                                     moneyToDeliver += (o.price - zone.price);
                                 } else if (o.paymentMethod === 'Online') {
-                                    // إذا كان مدفوعاً أونلاين (المبلغ 0)، فالإدارة مدينة للسائق بعمولة التوصيل أو تخصم منه (تصبح القيمة بالسالب)
                                     moneyToDeliver -= zone.price;
                                 }
                             }
                         }
 
-                        const isCanceled = o.status === 'ملغاة' || o.status === 'طلبية خاطئة' || o.status === 'استبدال';
+                        // تطبيق فلتر الحالة للسائق
+                        if (driverStatusFilter === 'returns') {
+                            if (!isReturnStatus(o.status)) return;
+                        } else if (driverStatusFilter !== 'all') {
+                            if (o.status !== driverStatusFilter) return;
+                        }
+
+                        renderedCards++;
+                        const isCanceled = isReturnStatus(o.status);
                         const isPaid = o.financialStatus === 'تم الدفع';
                         
-                        let cardClasses = "border rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4 ";
+                        let cardClasses = "border rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4 transition ";
                         if (isCanceled) {
-                            cardClasses += "border-rose-500 bg-rose-50/20";
+                            cardClasses += "border-rose-400 bg-rose-50/30";
                         } else if (isPaid) {
-                            cardClasses += "border-blue-500 bg-blue-50/20";
+                            cardClasses += "border-blue-400 bg-blue-50/30";
+                        } else if (o.status === 'تم التوصيل') {
+                            cardClasses += "border-emerald-300 bg-emerald-50/20";
                         } else {
                             cardClasses += "border-slate-200 bg-white";
                         }
@@ -1210,7 +1472,7 @@
                         container.innerHTML += `
                             <div class="${cardClasses}">
                                 <div>
-                                    <div class="flex justify-between items-start mb-2">
+                                    <div class="flex justify-between items-start gap-2 mb-2">
                                         <div>
                                             <span class="font-mono text-xs text-indigo-600 font-bold">#${o.orderNumber || '---'}</span>
                                             <h4 class="font-bold text-slate-900 text-lg flex items-center gap-2 mt-0.5">
@@ -1218,31 +1480,31 @@
                                                 ${isPaid ? '<span class="text-blue-600 text-sm" title="تم دفع وتحصيل حسابها من الإدارة"><i class="fa-solid fa-circle-check"></i> <i class="fa-solid fa-wallet"></i></span>' : ''}
                                             </h4>
                                         </div>
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isCanceled ? 'bg-rose-100 text-rose-800' : 'bg-teal-50 text-teal-700'}">${o.status}</span>
+                                        ${getStatusBadgeHtml(o.status)}
                                     </div>
-                                    <div class="space-y-1 text-sm text-slate-600">
+                                    <div class="space-y-1.5 text-sm text-slate-600">
                                         <p><i class="fa-solid fa-location-dot text-teal-600 ml-1"></i> <strong>المنطقة:</strong> ${zone.name} (عمولة التوصيل: <span class="text-indigo-600 font-bold">${zone.price} درهم</span>)</p>
                                         <p><i class="fa-solid fa-map-pin text-rose-600 ml-1"></i> <strong>العنوان:</strong> ${o.address}</p>
-                                        <p><i class="fa-solid fa-money-bill-wave text-emerald-600 ml-1"></i> <strong>المبلغ المطلوب من الزبون:</strong> ${o.price} درهم (${o.paymentMethod === 'Online' ? 'مدفوع مسبقاً' : 'الدفع عند الاستلام'})</p>
+                                        <p><i class="fa-solid fa-money-bill-wave text-emerald-600 ml-1"></i> <strong>المبلغ المطلوب من الزبون:</strong> <span class="font-bold text-slate-900">${o.price} درهم</span> (${o.paymentMethod === 'Online' ? 'مدفوع مسبقاً' : 'الدفع عند الاستلام'})</p>
                                         <p><i class="fa-solid fa-note-sticky text-amber-600 ml-1"></i> <strong>ملاحظات:</strong> ${o.notes}</p>
-                                        ${o.postponeDate ? `<p class="text-amber-600 font-semibold"><i class="fa-solid fa-calendar"></i> مؤجلة لعرضها في تاريخ: ${o.postponeDate}</p>` : ''}
+                                        ${o.postponeDate ? `<p class="text-orange-600 font-semibold"><i class="fa-solid fa-calendar"></i> مؤجلة لعرضها في تاريخ: ${o.postponeDate}</p>` : ''}
                                     </div>
                                 </div>
 
-                                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-                                    <a href="tel:${o.phone}" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition">
+                                <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                                    <a href="tel:${o.phone}" class="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition">
                                         <i class="fa-solid fa-phone"></i> اتصال
                                     </a>
-                                    <a href="https://wa.me/${waPhone}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition">
+                                    <a href="https://wa.me/${waPhone}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition">
                                         <i class="fa-brands fa-whatsapp"></i> واتساب
                                     </a>
-                                    <a href="https://wa.me/${waPhone}?text=${customerMsg}" target="_blank" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition" title="إرسال رابط التتبع مع تفاصيل السائق عبر الواتساب">
+                                    <a href="https://wa.me/${waPhone}?text=${customerMsg}" target="_blank" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition" title="إرسال رابط التتبع مع تفاصيل السائق عبر الواتساب">
                                         <i class="fa-solid fa-share-nodes"></i> إرسال رابط التتبع
                                     </a>
-                                    <a href="https://maps.google.com/?q=${encodeURIComponent(zone.name + ' ' + o.address)}" target="_blank" class="bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition">
+                                    <a href="https://maps.google.com/?q=${encodeURIComponent(zone.name + ' ' + o.address)}" target="_blank" class="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition">
                                         <i class="fa-solid fa-map"></i> الخريطة
                                     </a>
-                                    <button onclick="openStatusModal('${oId}')" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-xl text-xs font-bold transition">
+                                    <button type="button" onclick="openStatusModal('${oId}')" class="w-full sm:flex-1 bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-sm">
                                         تحديث الحالة
                                     </button>
                                 </div>
@@ -1251,6 +1513,10 @@
                     }
                 }
             });
+
+            if (renderedCards === 0) {
+                container.innerHTML = `<div class="col-span-full py-10 text-center text-slate-400 text-sm font-semibold">لا توجد طلبيات مطابقة للتصفية الحالية في هذا التاريخ.</div>`;
+            }
 
             document.getElementById('driverStatTotal').innerText = totalDriverOrders;
             document.getElementById('driverStatDone').innerText = doneCount;
@@ -1281,7 +1547,7 @@
                             </td>
                             <td class="p-3 text-xs text-slate-600">${zone.name} - ${r.address}</td>
                             <td class="p-3">
-                                <span class="px-2 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800">${r.status}</span>
+                                ${getStatusBadgeHtml(r.status)}
                                 <div class="text-xs text-slate-500 mt-1">${r.notes}</div>
                             </td>
                         </tr>
@@ -1311,7 +1577,7 @@
             const mondayOffset = currDayOfWeek === 0 ? -6 : 1 - currDayOfWeek;
             const monday = new Date(now);
             monday.setDate(now.getDate() + mondayOffset);
-            const mondayStr = monday.toISOString().split('T')[0];
+            const mondayStr = formatDateToString(monday);
 
             const currentYearStr = String(now.getFullYear());
             const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -1363,6 +1629,7 @@
 
         function openStatusModal(orderId) {
             document.getElementById('modalOrderId').value = orderId;
+            document.getElementById('modalOrderNote').value = '';
             document.getElementById('statusModal').classList.remove('hidden');
         }
 
@@ -1387,6 +1654,7 @@
             const note = document.getElementById('modalOrderNote').value;
 
             const order = appData.orders[orderId];
+            if (!order) return;
             const updates = {};
 
             if (status === 'الزبون لا يجيب') {
@@ -1405,7 +1673,7 @@
                 if (note) updates.notes = order.notes + ` | تحديث: ${note}`;
             }
 
-            if (status === 'ملغاة' || status === 'طلبية خاطئة' || status === 'استبدال') {
+            if (isReturnStatus(status)) {
                 let existingReturnKey = null;
                 Object.keys(appData.returns || {}).forEach(rKey => {
                     const rObj = appData.returns[rKey];
@@ -1443,49 +1711,66 @@
             db.ref(`orders/${orderId}`).update(updates, (error) => {
                 if (!error) {
                     closeStatusModal();
-                    alert('تم تحديث حالة الطلبية سحابياً بنجاح');
+                    showToast('تم تحديث حالة الطلبية سحابياً بنجاح', 'success');
                 }
             });
         }
 
         function removeReturnItem(returnId) {
-            if (confirm('هل أنت متأكد من استلام هذه الطلبية وإزالتها من الأرشيف لإعادتها للشركة؟ (ستختفي تلقائياً من قائمة السائق أيضاً)')) {
-                db.ref(`returns/${returnId}`).remove();
-            }
+            openConfirmModal(
+                'هل أنت متأكد من استلام هذه الطلبية وإزالتها من الأرشيف لإعادتها للشركة؟ (ستختفي تلقائياً من قائمة السائق أيضاً)',
+                () => {
+                    db.ref(`returns/${returnId}`).remove(() => {
+                        showToast('تم تأكيد استلام المرتجع وإعادته للشركة', 'success');
+                    });
+                },
+                'تأكيد استلام المرتجع'
+            );
         }
 
         function toggleFinancialStatus(orderId) {
             const currentStatus = appData.orders[orderId].financialStatus;
             const newStatus = currentStatus === 'تم الدفع' ? 'غير مدفوعة' : 'تم الدفع';
             db.ref(`orders/${orderId}`).update({ financialStatus: newStatus }, (error) => {
-                if (!error && currentUser.role === 'admin') {
-                    renderFinancialSummary();
+                if (!error) {
+                    showToast(`تم تغيير الحالة المالية إلى: ${newStatus}`, 'info');
+                    if (currentUser && currentUser.role === 'admin') {
+                        renderFinancialSummary();
+                    }
                 }
             });
         }
 
         function deleteOrder(orderId) {
-            if (confirm('هل أنت متأكد من حذف هذه الطلبية نهائياً؟')) {
-                db.ref(`orders/${orderId}`).remove();
-            }
+            openConfirmModal('هل أنت متأكد من حذف هذه الطلبية نهائياً؟', () => {
+                db.ref(`orders/${orderId}`).remove(() => {
+                    showToast('تم حذف الطلبية بنجاح', 'success');
+                });
+            });
         }
 
         function deleteDriver(driverId) {
-            if (confirm('هل أنت متأكد من حذف حساب السائق؟')) {
-                db.ref(`drivers/${driverId}`).remove();
-            }
+            openConfirmModal('هل أنت متأكد من حذف حساب السائق؟', () => {
+                db.ref(`drivers/${driverId}`).remove(() => {
+                    showToast('تم حذف حساب السائق', 'success');
+                });
+            });
         }
 
         function deleteZone(zoneId) {
-            if (confirm('هل أنت متأكد من حذف هذه المنطقة؟')) {
-                db.ref(`zones/${zoneId}`).remove();
-            }
+            openConfirmModal('هل أنت متأكد من حذف هذه المنطقة؟', () => {
+                db.ref(`zones/${zoneId}`).remove(() => {
+                    showToast('تم حذف المنطقة', 'success');
+                });
+            });
         }
 
         function filterAdminOrders() {
-            const query = document.getElementById('adminSearch').value.toLowerCase();
+            const input = document.getElementById('adminSearch');
+            const query = input ? input.value.trim().toLowerCase() : '';
             const rows = document.querySelectorAll('#adminOrdersTableBody tr');
             rows.forEach(row => {
+                if (row.children.length === 1) return;
                 const text = row.innerText.toLowerCase();
                 row.style.display = text.includes(query) ? '' : 'none';
             });
